@@ -20,8 +20,20 @@ if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register(new URL('../sw-nocache.js', ADMIN_NAV_SCRIPT_URL)).catch(err => console.error('Service worker registration failed:', err));
 }
 
-fetch(new URL('../navbar.html', ADMIN_NAV_SCRIPT_URL))
-    .then(res => res.text())
+// The navbar markup is tiny and cached, so read it synchronously: that puts the
+// nav in place before the first paint instead of popping in after an async
+// fetch. Falls back to a normal fetch if the synchronous read fails.
+function loadNavbarText(url) {
+    try {
+        const xhr = new XMLHttpRequest();
+        xhr.open('GET', url, false);
+        xhr.send();
+        if (xhr.status >= 200 && xhr.status < 300) return Promise.resolve(xhr.responseText);
+    } catch (e) { /* fall through */ }
+    return fetch(url).then(res => res.text());
+}
+
+loadNavbarText(new URL('../navbar.html', ADMIN_NAV_SCRIPT_URL))
     .then(data => {
         document.getElementById('navbar').innerHTML = data;
 

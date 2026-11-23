@@ -318,13 +318,10 @@ Promise.all([
 
     updateModeUI();
 
-    // create page-specific visual filters (sleeves / completions)
-    createCollectionFilters();
-
-    // Synchronous — only reads local item state, unlike detectMissingImages
-    // below — so the button can join the sidebar in this same pass.
-    detectUnnamedDlcs();
-    if (unnamedDlcItems.size > 0) addUnnamedDlcButton();
+    // The controls were already built before the data arrived (see
+    // buildControlsEarly() at the end of this file); this only corrects
+    // anything the real data changes.
+    refreshControlsForData();
 
     // Runs in the background rather than being awaited above — the
     // untagged-filter/popfigure-controls relocation above needs to happen
@@ -333,6 +330,8 @@ Promise.all([
     // done, add the Missing Photos button into the already-built sidebar.
     detectMissingImages().then(() => {
         if (missingImageItems.size > 0) addMissingPhotosButton();
+        else removeMissingPhotosButton();
+        try { localStorage.setItem(MISSING_PHOTOS_HINT_KEY, missingImageItems.size > 0 ? "1" : "0"); } catch (e) {}
     });
 
     document.querySelectorAll(".pokemon-card").forEach(card => {
@@ -568,6 +567,21 @@ async function detectMissingImages() {
     missingImageItems = new Set(flagged.filter(Boolean));
 }
 
+// Remembered between visits so the Missing Photos button can be drawn with
+// the other controls straight away instead of after the (slow) image scan;
+// the scan then confirms or removes it.
+const MISSING_PHOTOS_HINT_KEY = "missingPhotosHint:" + COLLECTION.storageKey;
+
+function removeMissingPhotosButton() {
+    const btn = document.getElementById("missing-photos-filter");
+    if (!btn) return;
+    if (btn.classList.contains("active")) {
+        filterMissingImage = false;
+        filterItems(searchInput.value);
+    }
+    btn.remove();
+}
+
 // Added once detectMissingImages() resolves (after createCollectionFilters()
 // has already built the sidebar) and only when something is actually
 // missing — joins the same top section as untagged-filter/popfigure-controls.
@@ -601,6 +615,16 @@ function addMissingPhotosButton() {
 
     const container = document.getElementById("game-filter-container");
     if (container) container.insertBefore(missingPhotosBtn, container.firstChild);
+}
+
+function removeUnnamedDlcButton() {
+    const btn = document.getElementById("unnamed-dlc-filter");
+    if (!btn) return;
+    if (btn.classList.contains("active")) {
+        filterUnnamedDlc = false;
+        filterItems(searchInput.value);
+    }
+    btn.remove();
 }
 
 // completions only — recomputes which items have an unnamed DLC. Synchronous
@@ -3222,6 +3246,12 @@ if (document.body.classList.contains("completions-page")) {
     // it; reserving its space from the start avoids that reflow.
     const scanDlcBtn = document.getElementById("scan-dlc-btn");
     if (scanDlcBtn) {
+        // Start from what this browser last saw (written by admin-auth.js /
+        // data-store.js) so the button is there with the other controls
+        // instead of appearing after the Firebase round-trip.
+        try {
+            if (localStorage.getItem("adminSignedInHint") === "1") scanDlcBtn.style.visibility = "visible";
+        } catch (e) {}
         adminAuthReady.then(({ onAdminStateChange }) => {
             onAdminStateChange(isAdmin => {
                 scanDlcBtn.style.visibility = isAdmin ? "visible" : "hidden";
@@ -4009,3 +4039,64 @@ const syncMobileFilterPopout = createMobilePopout({
     heading: "Filters",
     elementIds: ["untagged-filter", "game-filter-container"]
 });
+
+// =========================
+// CONTROLS FIRST, ITEMS LATER
+// Every button and filter is built right away, before the data arrives, so
+// nothing pops in one after another while items are still loading. They are
+// laid out from this device's last saved copy of the items (localStorage) and
+// corrected by refreshControlsForData() once the real data is in. Has to be
+// last in the file: it touches consts (e.g. syncMobileFilterPopout) declared
+// above.
+// =========================
+let builtPopfigureSignature = "";
+
+function popfigureFilterSignature() {
+    if (COLLECTION.name !== "popfigures") return "";
+    const variants = new Set();
+    const franchises = new Set();
+    items.forEach(item => {
+        (item[COLLECTION.fields.date] || "").split(",").map(v => v.trim()).filter(Boolean).forEach(v => variants.add(v));
+        if (item[COLLECTION.fields.custom]) franchises.add(item[COLLECTION.fields.custom]);
+    });
+    return [...variants].sort().join("|") + "##" + [...franchises].sort().join("|");
+}
+
+function refreshControlsForData() {
+    if (COLLECTION.name === "popfigures" && popfigureFilterSignature() !== builtPopfigureSignature) {
+        // The variant/franchise rows are made from the data and it differs from
+        // the copy they were built from — rebuild them (the tag controls live
+        // inside the sidebar, so put them back on the page first).
+        const tagControls = document.getElementById("popfigure-controls");
+        if (tagControls) document.body.appendChild(tagControls);
+        const old = document.getElementById("game-filter-container");
+        if (old) old.remove();
+    }
+    createCollectionFilters();
+    builtPopfigureSignature = popfigureFilterSignature();
+
+    detectUnnamedDlcs();
+    if (unnamedDlcItems.size > 0) addUnnamedDlcButton();
+    else removeUnnamedDlcButton();
+
+    adjustFilterSidebarWidth();
+}
+
+(function buildControlsEarly() {
+    try {
+        const raw = localStorage.getItem(COLLECTION.storageKey);
+        const saved = raw ? JSON.parse(raw) : null;
+        if (Array.isArray(saved)) items = saved;
+    } catch (e) { /* no usable copy: controls that depend on data fill in later */ }
+
+    updateModeUI();
+    createCollectionFilters();
+    builtPopfigureSignature = popfigureFilterSignature();
+
+    detectUnnamedDlcs();
+    if (unnamedDlcItems.size > 0) addUnnamedDlcButton();
+
+    let hint = false;
+    try { hint = localStorage.getItem(MISSING_PHOTOS_HINT_KEY) === "1"; } catch (e) {}
+    if (hint) addMissingPhotosButton();
+})();

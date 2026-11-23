@@ -205,6 +205,25 @@ async function detectMissingImages(deck, deckItems) {
     return new Set(flagged.filter(Boolean));
 }
 
+// Remembered per deck so the Missing Photos button is drawn with the other
+// controls straight away instead of after the (slow) image scan; the scan then
+// confirms or removes it.
+function missingPhotosHintKey(deck) {
+    return "missingPhotosHint:cards:" + deck.key;
+}
+
+function removeMissingPhotosButton() {
+    const btn = document.getElementById("missing-photos-filter");
+    if (!btn) return;
+    if (btn.classList.contains("active")) {
+        filterMissingImage = false;
+        filterItems(searchInput.value);
+    }
+    const next = btn.nextElementSibling;
+    if (next && next.classList.contains("sort-filter-divider")) next.remove();
+    btn.remove();
+}
+
 // Added once detectMissingImages() resolves (after createCollectionFilters()
 // has already rebuilt the sidebar for this deck) and only when this deck
 // actually has something missing.
@@ -247,6 +266,17 @@ async function loadDeck(key) {
     missingImageItems = new Set();
     if (searchInput) searchInput.value = "";
 
+    // Every control is built BEFORE the data arrives (they only depend on
+    // which deck this is), so nothing pops in one after another while the
+    // cards themselves are still loading.
+    pageMode = false;
+    renderDeckTabs();
+    updateModeUI();
+    createCollectionFilters();
+    try {
+        if (localStorage.getItem(missingPhotosHintKey(deck)) === "1") addMissingPhotosButton();
+    } catch (e) {}
+
     // Both fetches are independent files — run them in parallel rather than
     // waiting for the (bigger) master list only after the deck's own items
     // have already finished loading.
@@ -281,11 +311,9 @@ async function loadDeck(key) {
         ? pokemonMasterList.map(p => p.name)
         : undefined;
 
-    renderDeckTabs();
-    pageMode = false;
+    if (activeDeck !== deck) return;   // switched decks again while loading
     updateModeUI();
     renderItems();
-    createCollectionFilters();
 
     // Runs in the background — createCollectionFilters() above already
     // finished building this deck's sidebar synchronously, so there's
@@ -296,7 +324,9 @@ async function loadDeck(key) {
     detectMissingImages(deck, items).then(missing => {
         if (activeDeck !== deck) return;
         missingImageItems = missing;
+        try { localStorage.setItem(missingPhotosHintKey(deck), missingImageItems.size > 0 ? "1" : "0"); } catch (e) {}
         if (missingImageItems.size > 0) addMissingPhotosButton();
+        else removeMissingPhotosButton();
     });
 }
 

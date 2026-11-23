@@ -308,7 +308,17 @@ function mountWidget() {
     // sign-in button (or anything else) on screen for it to attach to.
     redirectResultReady.catch(err => showError(`Sign-in failed (${err.code || err.message}) — try again.`));
 
-    onAdminStateChange((isAdmin, user) => render(isAdmin, user));
+    // Draw the widget immediately in whatever state this browser last saw
+    // (Firebase's own check is async), so it appears with the rest of the page
+    // instead of a moment later; the real state replaces it when known.
+    let hintAdmin = false;
+    try { hintAdmin = localStorage.getItem('adminSignedInHint') === '1'; } catch (e) {}
+    render(hintAdmin, null);
+
+    onAdminStateChange((isAdmin, user) => {
+        try { localStorage.setItem('adminSignedInHint', isAdmin ? '1' : '0'); } catch (e) {}
+        render(isAdmin, user);
+    });
 }
 
 if (document.readyState === 'loading') {

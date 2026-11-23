@@ -202,22 +202,34 @@
     // every Import/Export/Add/Edit/Delete control (style.css) and the save
     // functions bail out. Starts on, so nothing flashes before sign-in is
     // known; offline the auth module can't even load, which also lands here.
+    // The sign-in check is async (Firebase), so on its own the admin buttons
+    // (Add, Reorder, Import, Export…) would appear well after the rest of the
+    // page. Instead start from what this browser last saw: if it was signed in
+    // as admin, begin in edit mode so everything shows together; the real
+    // result corrects it a moment later (only matters if the session expired).
+    // Same key admin-auth.js's widget uses.
+    const ADMIN_HINT_KEY = "adminSignedInHint";
     let adminSignedIn = false;
+    try { adminSignedIn = localStorage.getItem(ADMIN_HINT_KEY) === "1"; } catch (e) {}
 
     function applyViewerMode() {
-        const canEdit = adminSignedIn && navigator.onLine !== false && !window.DataStore.status.stale;
+        const canEdit = adminSignedIn && navigator.onLine !== false && !(window.DataStore && window.DataStore.status.stale);
         document.body.classList.toggle("viewer-mode", !canEdit);
         window.dispatchEvent(new CustomEvent("viewer-mode-change"));
     }
 
     window.isViewerMode = () => document.body.classList.contains("viewer-mode");
-    document.body.classList.add("viewer-mode");
+    applyViewerMode();
     window.addEventListener("online", applyViewerMode);
     window.addEventListener("offline", applyViewerMode);
     window.addEventListener("datastore-status", applyViewerMode);
 
     import(new URL("../admin-auth-core.js", SCRIPT_URL).href)
-        .then(core => core.onAdminStateChange(isAdmin => { adminSignedIn = !!isAdmin; applyViewerMode(); }))
+        .then(core => core.onAdminStateChange(isAdmin => {
+            adminSignedIn = !!isAdmin;
+            try { localStorage.setItem(ADMIN_HINT_KEY, adminSignedIn ? "1" : "0"); } catch (e) {}
+            applyViewerMode();
+        }))
         .catch(() => { /* offline / SDK unreachable — stays view-only */ });
 
     // Every dataset the Collection Hub keeps (used by backup/restore).

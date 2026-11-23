@@ -219,19 +219,29 @@ window.addEventListener("resize", () => {
     syncSearchControlsLayoutResizeTimer = setTimeout(syncSearchControlsLayout, 150);
 });
 
-Promise.all([
+// STEP 1 — the small static reference files. (The controls themselves are
+// already on screen: buildControlsNow() at the end of this file builds them
+// synchronously, because they only read allPokemon etc. when clicked.)
+const controlsReady = Promise.all([
     fetch("../fullPokemonList.json").then(res => res.json()),
-    DataStore.load("pokedex-backup.json", "../pokedex-backup.json"),
-    DataStore.load("shiny-hunts-backup.json", "../shiny-hunts-backup.json"),
     fetch("../evolutionFamilies.json").then(res => res.json()),
     fetch("../plza-distortions.json").then(res => res.json())
-])
-.then(([pokemonList, dexList, huntsList, evolutionFamiliesData, plzaDistortionsData]) => {
+]).then(([pokemonList, evolutionFamiliesData, plzaDistortionsData]) => {
 
     allPokemon = pokemonList;
     evolutionFamilies = evolutionFamiliesData;
     plzaDistortions = plzaDistortionsData;
     window.voiceSearchNames = pokemonList.map(p => p.name);
+
+});
+
+// STEP 2 — the Pokémon cards and everything that depends on the saved data.
+Promise.all([
+    controlsReady,
+    DataStore.load("pokedex-backup.json", "../pokedex-backup.json"),
+    DataStore.load("shiny-hunts-backup.json", "../shiny-hunts-backup.json")
+])
+.then(([, dexList, huntsList]) => {
 
     // convert exported array into your existing format
     const sourceDexData = {};
@@ -359,8 +369,6 @@ Promise.all([
     }
 
     createPokemonCards(allPokemon);
-    createProgressUI();
-    createFilterButtons();
     equalizePokemonNameSizes();
 
     updateProgress();
@@ -4944,7 +4952,11 @@ function updateCardImages() {
     cardMap.forEach((card, name) => {
         const img = card.querySelector("img");
         if (!img) return;
-        img.src = getPokemonSpritePath(name, useShinySpriteFor(normalizeName(name)));
+        // Only touch images whose sprite actually changed. Re-assigning the same
+        // src on all ~1000 cards every time the mode changes made the visible
+        // sprites flicker (e.g. when clicking List Mode).
+        const path = getPokemonSpritePath(name, useShinySpriteFor(normalizeName(name)));
+        if (img.getAttribute("src") !== path) img.src = path;
     });
 }
 
@@ -5504,3 +5516,34 @@ createMobilePopout({
     heading: "Search Options",
     elementIds: ["search-evolutions-row"]
 });
+
+// =========================
+// CONTROLS FIRST, ITEMS LATER
+// Every button, dex selector and filter is built right here, synchronously,
+// the moment the script has run — not after any fetch — so they all appear
+// together (List Mode already lit) and only the Pokémon cards arrive later.
+// Has to stay at the very end of the file (it uses everything declared above).
+// =========================
+(function buildControlsNow() {
+    // This device's last saved dex state, so anything the controls read from it
+    // is sensible; the real merge happens when the data arrives.
+    try {
+        const raw = localStorage.getItem("dexData");
+        if (raw) savedDexData = JSON.parse(raw) || {};
+        const rawHunts = localStorage.getItem("shinyHunts");
+        if (rawHunts) shinyHunts = JSON.parse(rawHunts) || [];
+    } catch (e) { /* the data load sets them properly */ }
+
+    createProgressUI();
+    createFilterButtons();
+
+    updateMissingButtonHighlight();
+    updateTypeFilterHighlight();
+    updatePogoShinyModeButtonUI();
+    updatePogoFilterRowVisibility();
+    updateConstraintFilterRowVisibility();
+    updatePogoShinyFilterHighlight();
+    updateTodoButtonUI();
+    updateHuntsButtonUI();
+    updateModeUI();
+})();
