@@ -11,8 +11,8 @@
 //        the server. A running server doesn't prove a tab is open, so that
 //        alone isn't taken as "already open"; after the first open, Live
 //        Server's own reload keeps the tab current.
-//     2. if CLAUDE.md wasn't among the changes, blocks the stop once and asks
-//        Claude to bring it up to date (stop_hook_active stops it looping).
+//     2. if neither CLAUDE.md nor anything under docs/ was among the changes, blocks the stop once and asks
+//        Claude to bring the docs up to date (stop_hook_active stops it looping).
 
 const { execSync, spawn } = require("child_process");
 const crypto = require("crypto");
@@ -107,11 +107,11 @@ async function main() {
 
     await ensureSiteOpen(input.session_id);
 
-    if (!changed.includes("CLAUDE.md") && !input.stop_hook_active) {
+    if (!changed.some(f => f === "CLAUDE.md" || f.startsWith("docs/")) && !input.stop_hook_active) {
         process.stdout.write(JSON.stringify({
             decision: "block",
-            reason: `Files changed this turn (${changed.slice(0, 8).join(", ")}${changed.length > 8 ? ", ..." : ""}) but CLAUDE.md wasn't updated. ` +
-                "Per the project rule, update CLAUDE.md to reflect these changes (new features, changed behaviour, new files/conventions), " +
+            reason: `Files changed this turn (${changed.slice(0, 8).join(", ")}${changed.length > 8 ? ", ..." : ""}) but neither CLAUDE.md nor anything in docs/ was updated. ` +
+                "Per the project rule, update the relevant docs/*.md file (or CLAUDE.md for repo-wide rules) to reflect these changes (new features, changed behaviour, new files/conventions), " +
                 "or, if they genuinely don't affect anything it documents, say so briefly and stop."
         }));
     }
