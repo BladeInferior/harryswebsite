@@ -197,6 +197,9 @@ export async function goToSlide(sessionRef, code, quiz, session, n, opts = {}) {
         updates.answerRevealed = false;
     } else if (item.type === 'answer' && item.questionIndex != null) {
         const immediate = quiz.slides.revealMode === 'immediate';
+        // Move the screen first (writes from one client apply in order), so the
+        // slide swap isn't held up by the slow lock/score round trips below.
+        if (immediate) updateDoc(sessionRef, { currentSlide: n, scoresVisible: false }).catch(() => {});
         // Make sure the question is graded even if the host skipped Lock.
         if (immediate) {
             if (session.currentQuestionIndex === item.questionIndex && session.questionPhase === 'answering') {
@@ -381,6 +384,8 @@ export async function advanceSlide(sessionRef, code, quiz, session) {
 
     let current = session;
     if (item.type === 'question' && session.questionPhase === 'answering' && session.currentQuestionIndex >= 0) {
+        // Move the screen first; locking/grading follows without holding it up.
+        updateDoc(sessionRef, { currentSlide: next, scoresVisible: false }).catch(() => {});
         await lockQuestion(sessionRef, code, quiz, session.currentQuestionIndex);
         current = { ...session, questionPhase: 'locked' };
     }

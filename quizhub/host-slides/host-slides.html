@@ -663,10 +663,15 @@
         #slides-view{
             position:fixed; inset:0; background:#000; z-index:900;
         }
-        #slides-frame{
-            position:absolute; inset:0; width:100%; height:100%; border:0; background:#000;
+        /* Two stacked iframes (double buffering): the next slide loads in the one
+           underneath and is only brought to the front once it has rendered, so the
+           old slide stays on screen instead of flashing black while Google loads. */
+        .slides-buf{
+            position:absolute; inset:0; width:100%; height:100%; border:0; background:#fff;
+            z-index:1;
         }
-        #slides-hotspots{ position:absolute; inset:0; }
+        .slides-buf.front{ z-index:2; }
+        #slides-hotspots{ position:absolute; inset:0; z-index:3; }
         #slides-hotspots .hot{
             position:absolute; cursor:pointer; /* clickable, deliberately not drawn */
         }
@@ -785,7 +790,8 @@ fetch('../../navbar.html')
 </div>
 
 <div id="slides-view" hidden>
-    <iframe id="slides-frame" allowfullscreen></iframe>
+    <iframe id="slides-frame" class="slides-buf" allowfullscreen></iframe>
+    <iframe id="slides-frame-b" class="slides-buf" allowfullscreen></iframe>
     <div id="slides-hotspots"></div>
 
 </div>

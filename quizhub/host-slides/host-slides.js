@@ -9,7 +9,7 @@ import { findActiveSessionForQuiz, deleteAllSessionsForQuiz } from '../session-l
 import { makeRemoveButton, deleteSessionPlayerData } from '../remove-player.js';
 import { makeAvatar, anyPhoto } from '../player-avatar.js';
 import {
-    isSlidesQuiz, embedUrl, slideItem, goToSlide, goBack, goHome, advanceSlide, rankPlayers, rankPositions, revealAllResults, startSlidesQuiz, setScoresVisible
+    isSlidesQuiz, embedUrl, slideItem, nextSlideOf, goToSlide, goBack, goHome, advanceSlide, rankPlayers, rankPositions, revealAllResults, startSlidesQuiz, setScoresVisible
 } from '../slides/slides-flow.js';
 import {
     doc, setDoc, updateDoc, collection, query, orderBy, onSnapshot, serverTimestamp
@@ -25,7 +25,8 @@ const lobbyHero = $('lobby-hero');
 const lobbyBack = $('lobby-back');
 const slidesView = $('slides-view');
 const endedView = $('ended-view');
-const frame = $('slides-frame');
+const frameA = $('slides-frame');
+const frameB = $('slides-frame-b');
 const hotspotLayer = $('slides-hotspots');
 const playerListEl = $('player-list');
 const messageListEl = $('message-list');
@@ -268,12 +269,83 @@ function renderSession() {
 
     const n = session.currentSlide || 1;
     const url = embedUrl(quiz.slides.embedUrl, n);
-    if (url !== shownFrameUrl) {
-        shownFrameUrl = url;
-        frame.src = url;
+    const ahead = [];
+    let step = n;
+    for (let i = 0; i < PRELOAD_AHEAD; i++) {
+        const it = slideItem(quiz, step);
+        if (!it || it.type === 'board') break;          // a board's next is the host's choice
+        const nx = nextSlideOf(quiz, step);
+        if (!nx) break;
+        ahead.push(embedUrl(quiz.slides.embedUrl, nx));
+        step = nx;
     }
+    showSlideUrl(url, ahead);
 
     renderHotspots(n);
+}
+
+// Slide swapping with a small pool of iframes. The visible iframe is never
+// touched. Besides the slide on screen, the pool keeps the previous slide
+// (instant Back) and the next PRELOAD_AHEAD slides along the default
+// "next" chain loaded in hidden iframes, so clicking through quickly (or
+// Back) swaps instantly. A slide that isn't in the pool (board hotspot, Home)
+// loads in a hidden iframe and swaps in once loaded (+ a short paint delay),
+// with the old slide staying up meanwhile instead of a black flash.
+const SWAP_SETTLE_MS = 150;
+const PRELOAD_AHEAD = 3;
+const POOL_MAX = PRELOAD_AHEAD + 2;                 // current + previous + ahead
+const pool = [frameA, frameB].map(el => ({ el, url: '', ready: false }));
+let prevShownUrl = '';
+
+function makePoolFrame() {
+    const el = document.createElement('iframe');
+    el.className = 'slides-buf';
+    el.setAttribute('allowfullscreen', '');
+    frameB.parentNode.insertBefore(el, hotspotLayer);
+    const entry = { el, url: '', ready: false };
+    pool.push(entry);
+    return entry;
+}
+
+function bringToFront(entry) {
+    pool.forEach(p => p.el.classList.toggle('front', p === entry));
+}
+
+// Make sure `url` is loaded in some pool frame (never the visible one, never
+// one holding a url in `keep`). Returns its entry, or null if no frame is free.
+function ensureLoaded(url, keep) {
+    let entry = pool.find(p => p.url === url);
+    if (entry) return entry;
+    entry = pool.find(p => !p.el.classList.contains('front') && !keep.has(p.url));
+    if (!entry && pool.length < POOL_MAX) entry = makePoolFrame();
+    if (!entry) return null;
+    entry.url = url;
+    entry.ready = false;
+    entry.el.onload = () => {
+        if (entry.url !== url) return;
+        entry.ready = true;
+        if (shownFrameUrl === url && !entry.el.classList.contains('front')) {
+            setTimeout(() => { if (shownFrameUrl === url && entry.url === url) bringToFront(entry); }, SWAP_SETTLE_MS);
+        }
+    };
+    entry.el.src = url;
+    return entry;
+}
+
+function showSlideUrl(url, aheadUrls) {
+    if (url !== shownFrameUrl) {
+        if (shownFrameUrl) prevShownUrl = shownFrameUrl;
+        shownFrameUrl = url;
+        const first = !pool.some(p => p.el.classList.contains('front'));
+        const entry = ensureLoaded(url, new Set([url, prevShownUrl, ...aheadUrls]));
+        if (entry) {
+            if (first) bringToFront(entry);                 // nothing to hide behind yet
+            else if (entry.ready) bringToFront(entry);      // already loaded: instant
+            // else: onload swaps it in
+        }
+    }
+    const keep = new Set([shownFrameUrl, prevShownUrl, ...aheadUrls]);
+    aheadUrls.forEach(u => { if (u && u !== shownFrameUrl) ensureLoaded(u, keep); });
 }
 
 function renderHotspots(n) {
