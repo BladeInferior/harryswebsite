@@ -47,6 +47,7 @@ Root-level shared files used across multiple hubs: `firebase-config.js`, `admin-
 | Phone layout: mobile pop-outs, compact bar, scroll-to-top, input zoom | `docs/mobile.md` |
 | Quiz Hub (normal quizzes): Ideas scratchpad, removing players, join-page robustness, default points | `docs/quizhub.md` |
 | Slides quizzes: setup page, main screen, host-player phone, scoreboards, final results, player photos | `docs/quizhub-slides.md` |
+| Movie Hub wheel: "Films I can stream" filter and subscribed services | `docs/movie-hub.md` |
 | Admin Hub: notes app, stream counter, achievement walkthroughs (Tampermonkey + Workers) | `docs/adminhub.md` |
 
 If a task spans two areas (e.g. a voice-search change on the Pokédex), read both docs. If you're unsure which applies, `grep` the `docs/` folder for the file or feature name rather than reading everything.

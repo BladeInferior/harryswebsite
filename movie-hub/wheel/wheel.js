@@ -226,7 +226,8 @@ const MY_SUBSCRIPTION_PATTERNS = [
     /netflix/i,
     /disney\s*\+|disney plus/i,
     /itvx|itv hub|\bitv\b/i,
-    /sky cinema/i
+    /sky cinema/i,
+    /hbo\s*max|^max$/i
 ];
 
 function isOnMySubscriptions(enrichment) {
