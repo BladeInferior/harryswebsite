@@ -13,6 +13,7 @@ import { pathToFileURL } from 'node:url';
 const API = 'https://api.movieofthenight.com/v4/changes';
 const COUNTRY = 'gb';
 // Sky Cinema isn't a service in this API; its films are tracked through NOW.
+// Listed in priority order: a film on several of these is shown under the first.
 export const SERVICES = {
     netflix: 'Netflix',
     prime: 'Prime Video',
@@ -26,7 +27,7 @@ const DAY = 86400;
 const WINDOW_DAYS = 30;
 const MAX_PAGES = 60;
 // Bump when the listing rules change, so older saved entries are rebuilt.
-const RULES = 2;
+const RULES = 3;
 
 // Included with a subscription (or free) — not rent, buy, or an extra
 // channel. NOW sells its film membership as an add-on, so that one counts.
@@ -66,6 +67,9 @@ async function fetchChanges(changeType, key, extra = {}) {
     return { changes, shows };
 }
 
+const PRIORITY = Object.keys(SERVICES);
+const rank = service => PRIORITY.indexOf(service);
+
 function filmInfo(show) {
     return {
         id: show.id,
@@ -85,14 +89,19 @@ export function buildAdded({ changes, shows }, previous, now) {
 
     for (const change of additions) {
         const show = shows[change.showId];
+        const listed = byId.get(show.id);
         const justAdded = new Set(additions.filter(c => c.showId === change.showId).map(c => c.service.id));
+        if (listed) justAdded.add(listed.service);
         const alreadyHad = (show.streamingOptions?.[COUNTRY] || [])
             .some(o => isIncluded(o) && !justAdded.has(o.service.id));
-        const date = change.timestamp || now;
-        const listed = byId.get(show.id);
-        if (alreadyHad || (listed && listed.date <= date)) continue;
+        if (alreadyHad || (listed && rank(listed.service) <= rank(change.service.id))) continue;
 
-        byId.set(show.id, { ...filmInfo(show), service: change.service.id, date, link: change.link || null });
+        byId.set(show.id, {
+            ...filmInfo(show),
+            service: change.service.id,
+            date: change.timestamp || now,
+            link: change.link || null
+        });
     }
 
     return [...byId.values()]
@@ -143,12 +152,20 @@ export function buildLeaving({ changes, shows }, now) {
         }
         if (leaving.size === 0) continue;
 
-        // The one that matters is the last of my services to drop it. An
+        // Named after the highest-priority service, but dated by the last of
+        // my services to drop it, since that's when it's really gone. An
         // unknown date could be the last, so it's treated as such.
-        const [service, last] = [...leaving].sort((a, b) => (b[1].date ?? Infinity) - (a[1].date ?? Infinity))[0];
-        if (last.date && last.date < now) continue;
+        const dates = [...leaving.values()].map(l => l.date ?? Infinity);
+        const last = Math.max(...dates);
+        if (last < now) continue;
 
-        films.push({ ...filmInfo(show), service, date: last.date, link: last.link });
+        const service = [...leaving.keys()].sort((a, b) => rank(a) - rank(b))[0];
+        films.push({
+            ...filmInfo(show),
+            service,
+            date: last === Infinity ? null : last,
+            link: leaving.get(service).link
+        });
     }
 
     return films.sort((a, b) => (a.date ?? Infinity) - (b.date ?? Infinity));
