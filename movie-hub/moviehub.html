@@ -147,6 +147,114 @@
             color:var(--gold);
         }
 
+        .film-row,
+        #updates-modal-list{
+            display:grid;
+            grid-template-columns:repeat(3,minmax(0,180px));
+            gap:16px;
+            color:var(--secondary);
+            font-size:14px;
+        }
+
+        .film-card{
+            color:white;
+            text-decoration:none;
+            min-width:0;
+        }
+
+        .film-poster{
+            position:relative;
+            aspect-ratio:2/3;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            font-size:2rem;
+            background:var(--card);
+            border:1px solid var(--border);
+            border-radius:10px;
+            overflow:hidden;
+        }
+
+        .film-poster img{
+            position:absolute;
+            inset:0;
+            width:100%;
+            height:100%;
+            object-fit:cover;
+        }
+
+        a.film-card:hover .film-poster{
+            border-color:var(--gold);
+        }
+
+        .film-title{
+            margin-top:8px;
+            font-size:14px;
+            overflow-wrap:anywhere;
+        }
+
+        .film-meta{
+            margin-top:2px;
+            color:var(--secondary);
+            font-size:12px;
+        }
+
+        .full-list-btn,
+        #updates-modal-close{
+            margin-top:14px;
+            padding:8px 14px;
+            border-radius:8px;
+            background:var(--card);
+            border:1px solid var(--gold);
+            color:white;
+            cursor:pointer;
+        }
+
+        .full-list-btn[hidden],
+        #updates-modal[hidden]{
+            display:none;
+        }
+
+        #updates-modal{
+            position:fixed;
+            inset:0;
+            z-index:3000;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            background:rgba(0,0,0,.75);
+        }
+
+        .updates-box{
+            display:flex;
+            flex-direction:column;
+            width:min(1000px,94vw);
+            max-height:88vh;
+            padding:20px;
+            background:var(--bg);
+            border:1px solid var(--gold);
+            border-radius:12px;
+        }
+
+        #updates-modal-list{
+            grid-template-columns:repeat(auto-fill,minmax(130px,1fr));
+            overflow-y:auto;
+            margin-top:14px;
+        }
+
+        #updates-modal-close{
+            align-self:flex-end;
+        }
+
+        .updates-credit{
+            color:var(--secondary);
+            font-size:12px;
+        }
+
+        .updates-credit a{
+            color:var(--gold);
+        }
+
         footer{
             text-align:center;
             padding:40px;
@@ -172,7 +280,24 @@
     </p>
 </section>
 
+<section class="section" id="added-section">
+    <h2>🆕 Recently added</h2>
+    <div class="film-row">Loading…</div>
+    <button class="full-list-btn" hidden></button>
+</section>
+
+<section class="section" id="leaving-section">
+    <h2>⏳ Leaving soon</h2>
+    <div class="film-row">Loading…</div>
+    <button class="full-list-btn" hidden></button>
+</section>
+
 <section class="section">
+
+    <p class="updates-credit">
+        <span id="updates-updated"></span>
+        Streaming data by <a href="https://www.movieofthenight.com/about/api" target="_blank" rel="noopener">Movie of the Night</a>.
+    </p>
 
     <h2>Play</h2>
 
@@ -200,9 +325,19 @@
 
 </section>
 
+<div id="updates-modal" hidden>
+    <div class="updates-box">
+        <h2 id="updates-modal-title"></h2>
+        <div id="updates-modal-list"></div>
+        <button id="updates-modal-close">Close</button>
+    </div>
+</div>
+
 <footer>
     Movie Hub
 </footer>
+
+<script src="updates/updates.js"></script>
 
 <script src="../scroll-to-top.js"></script>
 <script type="module" src="../admin-auth.js"></script>

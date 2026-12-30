@@ -1,0 +1,45 @@
+name: Movie Hub streaming updates
+
+on:
+  schedule:
+    - cron: "17 5 * * 5"   # Fridays, 05:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: movie-updates
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fetch previous data
+        run: |
+          mkdir -p out
+          if git fetch --depth=1 origin movie-data; then
+            git show FETCH_HEAD:updates.json > out/updates.json
+          fi
+
+      - name: Build updates.json
+        env:
+          MOTN_API_KEY: ${{ secrets.MOTN_API_KEY }}
+        run: node movie-hub/updates/fetch-updates.mjs out/updates.json
+
+      # The data lives alone on its own branch (always a single commit), so
+      # main never gets bot commits and local pushes can't collide with them.
+      - name: Publish to movie-data branch
+        run: |
+          cd out
+          git init -q -b movie-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add updates.json
+          git commit -q -m "Streaming updates"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" movie-data
