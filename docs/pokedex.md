@@ -52,7 +52,9 @@ While the search box has terms (`#box-container.searching`, set in `applyFilters
 
 ## Pokédex on-screen order
 
-A comma-separated search (typed, voice or a loaded custom list) shows matches in term order, outside Page Mode, using CSS `order` on the cards. `getVisibleCardNames()` sorts by that `order`, so the modal's arrows, Add List and Add Matches all follow what's on screen rather than dex order.
+A comma-separated search (typed, voice or a loaded custom list) shows matches in term order, outside Page Mode, using CSS `order` on the cards. `getVisibleCardNames()` sorts by that `order`, so the modal's arrows, Add List and Add Matches all follow what's on screen rather than dex order. A term that is a card's whole name beats an earlier partial match (Mewtwo sorts by "mewtwo", not "mew").
+
+Save List stores the list in dex order unless "Save list in current order" (`#custom-list-save-keep-order`, unticked each time the modal opens) is ticked, which keeps the Add List order.
 
 ## Pokédex to-do cover
 

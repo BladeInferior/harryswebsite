@@ -2209,7 +2209,10 @@ function applyFilters() {
         // visually — Page Mode already browses in a fixed numeric order on
         // purpose, so it's left alone.
         if (searchTerms.length && !pageMode) {
-            const termIndex = searchTerms.findIndex(term => matchesNameTerm(pokemonData, name, term));
+            // A term spelling out the whole name wins over an earlier partial
+            // one, so "mew, nuzleaf, mewtwo" doesn't pull Mewtwo up to "mew".
+            let termIndex = searchTerms.findIndex(term => imageName(term) === imageName(name));
+            if (termIndex === -1) termIndex = searchTerms.findIndex(term => matchesNameTerm(pokemonData, name, term));
             card.style.order = (termIndex === -1 ? searchTerms.length : termIndex) * 100000 + dexIndex;
         } else {
             card.style.order = "";
@@ -2857,6 +2860,7 @@ document.getElementById("custom-list-clear-btn").addEventListener("click", () =>
 const customListSaveModal = document.getElementById("custom-list-save-modal");
 const customListSaveSummary = document.getElementById("custom-list-save-summary");
 const customListSaveNameInput = document.getElementById("custom-list-save-name-input");
+const customListSaveKeepOrder = document.getElementById("custom-list-save-keep-order");
 
 function closeCustomListSaveModal() {
     customListSaveModal.classList.add("hidden");
@@ -2870,6 +2874,7 @@ document.getElementById("custom-list-save-btn").addEventListener("click", () => 
 
     customListSaveSummary.textContent = `Save this list of ${customListStaging.length} Pokémon for later?`;
     customListSaveNameInput.value = "";
+    customListSaveKeepOrder.checked = false;
     customListSaveModal.classList.remove("hidden");
     customListSaveNameInput.focus();
 });
@@ -2887,9 +2892,15 @@ document.getElementById("custom-list-save-confirm").addEventListener("click", as
         // doc id) rather than leaving two lists with that name around.
         const existing = await getDocs(query(collection(db, CUSTOM_LISTS_COLLECTION), where("name", "==", name)));
 
+        // Unless "Save list in current order" is ticked, store in dex order
+        // (cardMap's own iteration order).
+        const pokemon = customListSaveKeepOrder.checked
+            ? [...customListStaging]
+            : [...cardMap.keys()].filter(n => customListStaging.includes(n));
+
         const payload = {
             name,
-            pokemon: [...customListStaging],
+            pokemon,
             updatedAt: serverTimestamp()
         };
 
