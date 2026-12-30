@@ -147,6 +147,25 @@
             color:var(--gold);
         }
 
+        .updates-columns{
+            display:grid;
+            grid-template-columns:repeat(2,minmax(0,1fr));
+            max-width:1200px;
+            margin:auto;
+            column-gap:20px;
+        }
+
+        .updates-columns .section{
+            width:100%;
+            margin:0;
+        }
+
+        @media (max-width:768px){
+            .updates-columns{
+                grid-template-columns:minmax(0,1fr);
+            }
+        }
+
         .film-row,
         #updates-modal-list{
             display:grid;
@@ -280,6 +299,8 @@
     </p>
 </section>
 
+<div class="updates-columns">
+
 <section class="section" id="added-section">
     <h2>🆕 Recently added</h2>
     <div class="film-row">Loading…</div>
@@ -291,6 +312,8 @@
     <div class="film-row">Loading…</div>
     <button class="full-list-btn" hidden></button>
 </section>
+
+</div>
 
 <section class="section">
 

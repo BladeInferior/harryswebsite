@@ -25,6 +25,8 @@ const CATALOGS = 'netflix,prime.subscription,prime.free,disney,hbo,itvx,now';
 const DAY = 86400;
 const WINDOW_DAYS = 30;
 const MAX_PAGES = 60;
+// Bump when the listing rules change, so older saved entries are rebuilt.
+const RULES = 2;
 
 // Included with a subscription (or free) — not rent, buy, or an extra
 // channel. NOW sells its film membership as an add-on, so that one counts.
@@ -68,28 +70,32 @@ function filmInfo(show) {
     return {
         id: show.id,
         title: show.title,
+        originalTitle: show.originalTitle || null,
         year: show.releaseYear || null,
         poster: show.imageSet?.verticalPoster?.w240 || null
     };
 }
 
+// Only films new to me: one that another of my services already had (before
+// this batch of additions) isn't listed again.
 export function buildAdded({ changes, shows }, previous, now) {
-    const byKey = new Map(previous.map(f => [`${f.id}|${f.service}`, f]));
+    const byId = new Map(previous.map(f => [f.id, f]));
+    const additions = changes.filter(c =>
+        shows[c.showId] && isIncluded({ service: c.service, type: c.streamingOptionType }));
 
-    for (const change of changes) {
+    for (const change of additions) {
         const show = shows[change.showId];
-        const service = change.service?.id;
-        if (!show || !isIncluded({ service: change.service, type: change.streamingOptionType })) continue;
+        const justAdded = new Set(additions.filter(c => c.showId === change.showId).map(c => c.service.id));
+        const alreadyHad = (show.streamingOptions?.[COUNTRY] || [])
+            .some(o => isIncluded(o) && !justAdded.has(o.service.id));
+        const date = change.timestamp || now;
+        const listed = byId.get(show.id);
+        if (alreadyHad || (listed && listed.date <= date)) continue;
 
-        byKey.set(`${show.id}|${service}`, {
-            ...filmInfo(show),
-            service,
-            date: change.timestamp || now,
-            link: change.link || null
-        });
+        byId.set(show.id, { ...filmInfo(show), service: change.service.id, date, link: change.link || null });
     }
 
-    return [...byKey.values()]
+    return [...byId.values()]
         .filter(f => f.date >= now - WINDOW_DAYS * DAY)
         .sort((a, b) => b.date - a.date);
 }
@@ -157,6 +163,7 @@ async function main() {
     try {
         previous = JSON.parse(readFileSync(out, 'utf8'));
     } catch { /* first run */ }
+    if (previous.rules !== RULES) previous = {};
 
     const now = Math.floor(Date.now() / 1000);
     // One day of overlap, and never further back than the API allows.
@@ -167,6 +174,7 @@ async function main() {
 
     const result = {
         updated: now,
+        rules: RULES,
         services: SERVICES,
         added: buildAdded(added, previous.added || [], now),
         leaving: buildLeaving(expiring, now)
