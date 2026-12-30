@@ -2257,7 +2257,10 @@ function getVisibleCardNames() {
     cardMap.forEach((card, name) => {
         if (card.style.display !== "none") names.push(name);
     });
-    return names;
+    // A comma-separated search reorders the grid with CSS `order` only (see
+    // applyFilters), so sort by it to match what's on screen. It's "" (0)
+    // otherwise, which leaves dex order.
+    return names.sort((a, b) => Number(cardMap.get(a).style.order) - Number(cardMap.get(b).style.order));
 }
 
 function openAdjacentPokemon(offset) {

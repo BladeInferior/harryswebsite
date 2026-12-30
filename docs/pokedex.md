@@ -50,6 +50,10 @@ Typing in the main search bar or the Add To Do box (`#todo-modal-input`) opens a
 
 While the search box has terms (`#box-container.searching`, set in `applyFilters()`; not for `*`, not in the To Do view), each Pokémon card shows a small ✕ at its top-left. `removeCardFromSearch(name)` removes the comma-separated term(s) responsible for that card from the box — name-matching terms first, else type matches, else the term whose evolution family pulled it in — and fires `input` so everything re-filters. It overlaps the "📝 To Do" badge's corner, which is acceptable.
 
+## Pokédex on-screen order
+
+A comma-separated search (typed, voice or a loaded custom list) shows matches in term order, outside Page Mode, using CSS `order` on the cards. `getVisibleCardNames()` sorts by that `order`, so the modal's arrows, Add List and Add Matches all follow what's on screen rather than dex order.
+
 ## Pokédex to-do cover
 
 On Trade/Wonder Trade/PoGo/Shiny Dex, a Pokémon that's on that dex's to-do list but not yet caught there gets `.on-todo` (see `isUncaughtTodo()`), set in both `applyFilters()` and `updateCardHighlights()` — dimmed with a "📝 To Do" badge, same look as a pending Find pick, so a Missing search shows it's already lined up. It's purely visual (still counts as missing everywhere) and hidden while the To Do view/Find is active via `#box-container.todo-view`.
