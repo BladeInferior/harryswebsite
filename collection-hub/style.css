@@ -143,6 +143,56 @@ h1 {
     color: var(--text-dim);
 }
 
+/* Hunt reset types — one [type | count | ✕] row each in Add/Edit Hunt. */
+#add-hunt-modal .add-item-box {
+    width: min(420px, 92vw);
+}
+
+.hunt-type-headings,
+.hunt-type-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 90px 34px;
+    gap: 6px;
+}
+
+.hunt-type-headings {
+    font-size: 12px;
+    color: var(--text-dim);
+}
+
+#hunt-type-rows {
+    /* Room for the focus outline, which the scroll box would otherwise clip. */
+    padding: 4px;
+    margin: -4px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 35vh;
+    overflow-y: auto;
+}
+
+#hunt-type-rows input {
+    box-sizing: border-box;
+}
+
+/* Just-added rows, told apart from the ones already saved. */
+#hunt-type-rows .hunt-type-row--new input {
+    border-color: var(--accent);
+}
+
+.hunt-type-remove {
+    border-radius: 6px;
+    border: 1px solid #e74c3c;
+    background: transparent;
+    color: #e74c3c;
+    cursor: pointer;
+}
+
+#hunt-types-total {
+    text-align: right;
+    font-weight: bold;
+}
+
 /* Legends Z-A Hyperspace Wild Zone star rating(s) — only shown while the
    "Legends ZA" game filter is active, see applyFilters() in pokedexes.js. */
 .plza-distortion-note {

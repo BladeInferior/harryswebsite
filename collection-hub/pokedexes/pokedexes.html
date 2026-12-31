@@ -350,10 +350,13 @@
                 Completed? <input type="checkbox" id="hunt-completed-input">
             </label>
 
-            <label>
-                <span id="hunt-resets-label-text">Total Resets</span>
-                <input type="text" id="hunt-encounters-input" placeholder="Number, or ? / Unknown">
-            </label>
+            <div class="hunt-type-headings">
+                <span>Reset type</span>
+                <span id="hunt-resets-heading">Resets</span>
+            </div>
+            <!-- Filled by addHuntTypeRow(), one row per reset type -->
+            <div id="hunt-type-rows"></div>
+            <button type="button" id="hunt-add-type" class="item-action-btn">➕ Add Another Reset Type</button>
 
             <div class="modal-buttons">
                 <button id="save-hunt">Save</button>
@@ -378,7 +381,7 @@
 
                 <img id="hunt-modal-image" src="">
 
-                <div id="hunt-modal-encounters" class="hunt-encounters"></div>
+                <div id="hunt-modal-types" class="hunt-encounters"></div>
 
             </div>
 

@@ -31,8 +31,9 @@ let selectedGeneration = null;
 let tagFilters = {};
 let selectedTypes = []; // lowercase type names selected in the type-filter popup
 let typeFilterMode = "any"; // "any" (OR match) | "only" (exact match, max 2 types)
-let shinyHunts = []; // Shiny Dex only — archive of { id, name, encounters } hunt records
+let shinyHunts = []; // Shiny Dex only — archive of { id, name, completed, encounters, types? } hunt records
 let huntsModeActive = false;
+let dexLoaded = false; // Export waits for this, or it would save empty data
 let pokemonCountLabel = null;
 let selectedCompletionFilter = null; // 'blue' | 'gold' | 'green' | null — clicking a #dex-key swatch
 let completionFilterMode = "exclusive"; // "exclusive" (exact tier only) | "all" (that tier and every tier above it) — the #dex-key-mode-toggle checkbox
@@ -115,7 +116,6 @@ function isUncaughtTodo(key) {
 function saveData() {
     if (window.isViewerMode && isViewerMode()) return;
     const serialized = JSON.stringify(savedDexData);
-    localStorage.setItem("dexData", serialized);
     if (typeof markDirty === "function") markDirty(serialized, "dexData");
     updateProgress();
     updateCardHighlights();
@@ -123,12 +123,11 @@ function saveData() {
 }
 
 // Shiny hunts are a separate archive, not part of savedDexData — its own
-// localStorage key/tracker, but the same Export button commits both (see
+// tracker, but the same Export button commits both (see
 // the export-pokedex handler) so one Export always covers everything.
 function saveHunts() {
     if (window.isViewerMode && isViewerMode()) return;
     const serialized = JSON.stringify(shinyHunts);
-    localStorage.setItem("shinyHunts", serialized);
     if (typeof markDirty === "function") markDirty(serialized, "shinyHunts");
     updateExportGlow();
 }
@@ -275,93 +274,11 @@ Promise.all([
         };
     });
 
-    // saveData() has always written every toggle to localStorage, but
-    // nothing ever read it back on load — a refresh before exporting was
-    // silently reverting to whatever pokedex-backup.json last had.
-    // reconcileDict() (unsaved-changes.js) does a proper three-way merge
-    // against the last confirmed remote baseline: a field only stays local
-    // if THIS device actually changed it since then, otherwise the backup's
-    // (possibly newer, from another device) value wins. Without that check,
-    // a device that hadn't been opened in a while would silently revert
-    // anything changed elsewhere the moment it next exported — local always
-    // won, even when local was the stale one. Falls back to the old
-    // local-wins-wholesale behavior for one load if there's no baseline yet
-    // (a device opening for the first time since this reconciliation shipped).
-    const localRaw = localStorage.getItem("dexData");
-
-    if (localRaw) {
-        try {
-            const localDexData = JSON.parse(localRaw);
-
-            const reconciled = typeof reconcileDict === "function"
-                ? reconcileDict(localDexData, sourceDexData, "dexData")
-                : null;
-
-            savedDexData = reconciled || localDexData;
-
-            Object.keys(sourceDexData).forEach(key => {
-                if (!(key in savedDexData)) {
-                    savedDexData[key] = sourceDexData[key];
-                    return;
-                }
-
-                // pogoShiny/tradeDexTodo/wonderTradeDexTodo/pogoDexTodo/
-                // shinyDexTodo were added after this pokemon's local record
-                // was first saved — default them in place so the
-                // unsaved-changes snapshot already includes them, instead of
-                // the first toggle silently adding the key and still reading
-                // as "unsaved" even after toggling it back off.
-                if (!("pogoShiny" in savedDexData[key])) savedDexData[key].pogoShiny = false;
-                if (!("tradeDexTodo" in savedDexData[key])) savedDexData[key].tradeDexTodo = false;
-                if (!("wonderTradeDexTodo" in savedDexData[key])) savedDexData[key].wonderTradeDexTodo = false;
-                if (!("pogoDexTodo" in savedDexData[key])) savedDexData[key].pogoDexTodo = false;
-                if (!("shinyDexTodo" in savedDexData[key])) savedDexData[key].shinyDexTodo = false;
-
-                // Same reasoning, one level down — shinyDexData.notInDex and
-                // shinyDexData.alpha were added after some local records'
-                // shinyDexData sub-object already existed.
-                if (savedDexData[key].shinyDexData && !("notInDex" in savedDexData[key].shinyDexData)) {
-                    savedDexData[key].shinyDexData.notInDex = false;
-                }
-                if (savedDexData[key].shinyDexData && !("alpha" in savedDexData[key].shinyDexData)) {
-                    savedDexData[key].shinyDexData.alpha = false;
-                }
-            });
-        } catch {
-            savedDexData = sourceDexData;
-        }
-    } else {
-        savedDexData = sourceDexData;
-    }
-
-    // Shiny hunts archive — an independent flat list, not keyed per-pokemon
-    // like savedDexData. Same three-way reconciliation as above, keyed by
-    // each hunt's "id".
-    const localHuntsRaw = localStorage.getItem("shinyHunts");
-
-    if (localHuntsRaw) {
-        try {
-            const localHunts = JSON.parse(localHuntsRaw);
-
-            const reconciledHunts = typeof reconcileList === "function"
-                ? reconcileList(localHunts, huntsList, "shinyHunts", "id")
-                : null;
-
-            shinyHunts = reconciledHunts || localHunts;
-        } catch {
-            shinyHunts = huntsList;
-        }
-    } else {
-        shinyHunts = huntsList;
-    }
-
-    // Record what the backup files actually looked like on this load as the
-    // new reconciliation baseline — the point future edits get diffed
-    // against to tell "changed here" from "just stale."
-    if (typeof setRemoteBaseline === "function") {
-        setRemoteBaseline("dexData", sourceDexData);
-        setRemoteBaseline("shinyHunts", huntsList);
-    }
+    // Deliberately nothing restored from the browser: a refresh discards
+    // whatever wasn't exported, so what's on screen is what's in the database.
+    savedDexData = sourceDexData;
+    shinyHunts = huntsList;
+    dexLoaded = true;
 
     if (typeof initUnsavedChangesSnapshot === "function") {
         initUnsavedChangesSnapshot(JSON.stringify(savedDexData), "dexData");
@@ -1514,6 +1431,48 @@ function huntResetsLabel(hunt) {
     return hunt.completed ? `Total Resets: ${hunt.encounters}` : `Resets So Far: ${hunt.encounters}`;
 }
 
+// Hunts saved before reset types existed were all Dynamax Adventures.
+const DEFAULT_HUNT_TYPE = "Dynamax Adventure";
+
+// A hunt on 0 resets has no reset types at all.
+function getHuntTypes(hunt) {
+    if (String(hunt.encounters) === "0") return [];
+    return hunt.types?.length ? hunt.types : [{ name: DEFAULT_HUNT_TYPE, resets: hunt.encounters }];
+}
+
+// "Wormhole" and "Wormhole Resets" both read as "Wormhole Resets".
+function huntTypeLabel(type) {
+    return `${type.name.replace(/\s*resets$/i, "")} Resets: ${type.resets}`;
+}
+
+// Sum of every hunt type's count. Counts are free text, so anything that
+// isn't a plain number ("?", "500+") leaves a "+" on the total to show
+// it's a minimum; if none has a number at all, the total is just "?".
+function huntTypesTotal(types) {
+    if (types.length === 0) return "0";
+
+    // A lone type's count is the total, exactly as typed ("Unknown" stays).
+    if (types.length === 1) return types[0].resets;
+
+    let total = 0;
+    let counted = false;
+    let partial = false;
+
+    types.forEach(type => {
+        const match = String(type.resets).replace(/,/g, "").trim().match(/^(\d+)(\+?)$/);
+        if (!match) {
+            partial = true;
+            return;
+        }
+        total += Number(match[1]);
+        counted = true;
+        if (match[2]) partial = true;
+    });
+
+    if (!counted) return "?";
+    return partial ? `${total}+` : String(total);
+}
+
 function renderHunts() {
 
     const container = document.getElementById("hunts-container");
@@ -1601,7 +1560,7 @@ document.getElementById("hunts-mode-btn").addEventListener("click", () => {
 const huntModalOverlay = document.getElementById("hunt-modal-overlay");
 const huntModalImage = document.getElementById("hunt-modal-image");
 const huntModalName = document.getElementById("hunt-modal-name");
-const huntModalEncounters = document.getElementById("hunt-modal-encounters");
+const huntModalTypes = document.getElementById("hunt-modal-types");
 const huntNavLeft = document.getElementById("hunt-modal-nav-left");
 const huntNavRight = document.getElementById("hunt-modal-nav-right");
 
@@ -1611,7 +1570,12 @@ function openHuntModal(id) {
 
     huntModalImage.src = getPokemonSpritePath(hunt.name, true);
     huntModalName.textContent = hunt.name;
-    huntModalEncounters.textContent = huntResetsLabel(hunt);
+    const lines = getHuntTypes(hunt).map(huntTypeLabel);
+    huntModalTypes.replaceChildren(...(lines.length ? lines : ["No current reset types"]).map(text => {
+        const line = document.createElement("div");
+        line.textContent = text;
+        return line;
+    }));
 
     huntModalOverlay.classList.remove("hidden");
     huntModalOverlay.dataset.id = id;
@@ -1667,16 +1631,63 @@ document.addEventListener("keydown", (e) => {
 const addHuntModal = document.getElementById("add-hunt-modal");
 const huntNameInput = document.getElementById("hunt-name-input");
 const huntCompletedInput = document.getElementById("hunt-completed-input");
-const huntEncountersInput = document.getElementById("hunt-encounters-input");
-const huntResetsLabelText = document.getElementById("hunt-resets-label-text");
 const huntModalTitleText = document.getElementById("hunt-modal-title-text");
 const huntErrorBox = document.getElementById("hunt-item-error");
 
-function updateHuntResetsLabelText() {
-    huntResetsLabelText.textContent = huntCompletedInput.checked ? "Total Resets" : "Resets So Far";
+const huntTypeRows = document.getElementById("hunt-type-rows");
+const huntResetsHeading = document.getElementById("hunt-resets-heading");
+
+// Raw row values, blanks included — save-hunt does the validating.
+function readHuntTypeRows() {
+    return [...huntTypeRows.children].map(row => ({
+        name: row.querySelector(".hunt-type-name").value.trim(),
+        resets: row.querySelector(".hunt-type-resets").value.trim()
+    }));
 }
 
-huntCompletedInput.addEventListener("change", updateHuntResetsLabelText);
+function updateHuntTypesForm() {
+    const rows = [...huntTypeRows.children];
+    huntResetsHeading.classList.toggle("hidden", rows.length === 0);
+}
+
+function addHuntTypeRow(type, isNew = false) {
+
+    const row = document.createElement("div");
+    row.classList.add("hunt-type-row");
+    row.classList.toggle("hunt-type-row--new", isNew);
+
+    const nameInput = document.createElement("input");
+    nameInput.type = "text";
+    nameInput.classList.add("hunt-type-name");
+    nameInput.placeholder = "New type, e.g. Wormhole";
+    nameInput.setAttribute("aria-label", "Reset type");
+    nameInput.value = type.name;
+
+    const resetsInput = document.createElement("input");
+    resetsInput.type = "text";
+    resetsInput.classList.add("hunt-type-resets");
+    resetsInput.setAttribute("aria-label", "Resets");
+    resetsInput.value = type.resets;
+
+    const removeBtn = document.createElement("button");
+    removeBtn.type = "button";
+    removeBtn.classList.add("hunt-type-remove");
+    removeBtn.textContent = "✕";
+    removeBtn.title = "Remove this reset type";
+    removeBtn.addEventListener("click", () => {
+        row.remove();
+        updateHuntTypesForm();
+    });
+
+    row.append(nameInput, resetsInput, removeBtn);
+    huntTypeRows.appendChild(row);
+    updateHuntTypesForm();
+    return nameInput;
+}
+
+document.getElementById("hunt-add-type").addEventListener("click", () => {
+    addHuntTypeRow({ name: "", resets: "" }, true).focus();
+});
 
 document.getElementById("hunts-add-btn").addEventListener("click", () => {
 
@@ -1686,8 +1697,8 @@ document.getElementById("hunts-add-btn").addEventListener("click", () => {
 
     huntNameInput.value = "";
     huntCompletedInput.checked = false;
-    huntEncountersInput.value = "";
-    updateHuntResetsLabelText();
+    huntTypeRows.replaceChildren();
+    updateHuntTypesForm();
     huntErrorBox.classList.add("hidden");
     huntNameInput.focus();
 });
@@ -1696,7 +1707,7 @@ document.getElementById("save-hunt").addEventListener("click", () => {
 
     const name = huntNameInput.value.trim();
     const completed = huntCompletedInput.checked;
-    const resetsRaw = huntEncountersInput.value.trim();
+    const types = readHuntTypeRows();
 
     if (!name) {
         huntErrorBox.textContent = "Please enter a Pokémon name.";
@@ -1704,14 +1715,16 @@ document.getElementById("save-hunt").addEventListener("click", () => {
         return;
     }
 
-    // Free text, not just a number — "?", "Unknown", "500+", whatever's
-    // actually known about the hunt, stored and displayed exactly as typed.
-    if (!resetsRaw) {
-        huntErrorBox.textContent = "Please enter a reset count.";
+    // Counts are free text, not just numbers — "?", "Unknown", "500+",
+    // whatever's actually known about the hunt.
+    if (types.some(type => !type.name || !type.resets)) {
+        huntErrorBox.textContent = "Please give every reset type a name and a count.";
         huntErrorBox.classList.remove("hidden");
         return;
     }
-    const encounters = resetsRaw;
+
+    const encounters = huntTypesTotal(types);
+    const savedTypes = encounters === "0" ? [] : types;
 
     huntErrorBox.classList.add("hidden");
 
@@ -1723,9 +1736,10 @@ document.getElementById("save-hunt").addEventListener("click", () => {
             hunt.name = name;
             hunt.completed = completed;
             hunt.encounters = encounters;
+            hunt.types = savedTypes;
         }
     } else {
-        shinyHunts.push({ id: generateHuntId(), name, completed, encounters });
+        shinyHunts.push({ id: generateHuntId(), name, completed, encounters, types: savedTypes });
     }
 
     delete addHuntModal.dataset.editId;
@@ -1737,7 +1751,8 @@ document.getElementById("save-hunt").addEventListener("click", () => {
 
 document.addEventListener("keydown", (e) => {
     if (addHuntModal.classList.contains("hidden")) return;
-    if (e.key === "Enter") {
+    // Enter on a focused button (Add Hunt Type, ✕, Cancel) presses that button.
+    if (e.key === "Enter" && e.target.tagName !== "BUTTON") {
         e.preventDefault();
         document.getElementById("save-hunt").click();
     }
@@ -1756,8 +1771,9 @@ document.getElementById("edit-hunt").addEventListener("click", () => {
 
     huntNameInput.value = hunt.name;
     huntCompletedInput.checked = !!hunt.completed;
-    huntEncountersInput.value = hunt.encounters;
-    updateHuntResetsLabelText();
+    huntTypeRows.replaceChildren();
+    getHuntTypes(hunt).forEach(type => addHuntTypeRow(type));
+    updateHuntTypesForm();
     huntErrorBox.classList.add("hidden");
 
     addHuntModal.dataset.editId = id;
@@ -5078,7 +5094,7 @@ let exportInProgress = false;
 
 document.getElementById("export-pokedex").addEventListener("click", async () => {
 
-    if (exportInProgress) return;
+    if (exportInProgress || !dexLoaded) return;
     exportInProgress = true;
 
     try {
@@ -5132,7 +5148,8 @@ document.getElementById("export-pokedex").addEventListener("click", async () => 
         id: hunt.id,
         name: hunt.name,
         completed: !!hunt.completed,
-        encounters: hunt.encounters
+        encounters: hunt.encounters,
+        ...(hunt.types && { types: hunt.types })
     }));
 
     await exportJsonFile(
@@ -5309,7 +5326,8 @@ function getHuntsChanges() {
 
         if (!prev) {
             changes.push({ name: hunt.name, parts: [`+Hunt added (${hunt.encounters} resets, ${hunt.completed ? "finished" : "active"})`] });
-        } else if (prev.name !== hunt.name || prev.encounters !== hunt.encounters || !!prev.completed !== !!hunt.completed) {
+        } else if (prev.name !== hunt.name || prev.encounters !== hunt.encounters || !!prev.completed !== !!hunt.completed
+            || JSON.stringify(prev.types) !== JSON.stringify(hunt.types)) {
             changes.push({ name: hunt.name, parts: [`Hunt edited: ${prev.encounters} → ${hunt.encounters} resets${!!prev.completed !== !!hunt.completed ? `, now ${hunt.completed ? "finished" : "active"}` : ""}`] });
         }
     });
@@ -5379,13 +5397,11 @@ pokedexChangesCancelBtn.addEventListener("click", async () => {
 
     if (dexSnapshotRaw !== null) {
         savedDexData = JSON.parse(dexSnapshotRaw);
-        localStorage.setItem("dexData", dexSnapshotRaw);
         if (typeof markSaved === "function") markSaved(dexSnapshotRaw, "dexData");
     }
 
     if (huntsSnapshotRaw !== null) {
         shinyHunts = JSON.parse(huntsSnapshotRaw);
-        localStorage.setItem("shinyHunts", huntsSnapshotRaw);
         if (typeof markSaved === "function") markSaved(huntsSnapshotRaw, "shinyHunts");
     }
 
@@ -5539,15 +5555,6 @@ createMobilePopout({
 // Has to stay at the very end of the file (it uses everything declared above).
 // =========================
 (function buildControlsNow() {
-    // This device's last saved dex state, so anything the controls read from it
-    // is sensible; the real merge happens when the data arrives.
-    try {
-        const raw = localStorage.getItem("dexData");
-        if (raw) savedDexData = JSON.parse(raw) || {};
-        const rawHunts = localStorage.getItem("shinyHunts");
-        if (rawHunts) shinyHunts = JSON.parse(rawHunts) || [];
-    } catch (e) { /* the data load sets them properly */ }
-
     createProgressUI();
     createFilterButtons();
 
